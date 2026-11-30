@@ -27,7 +27,7 @@ class TransportReceiver : BroadcastReceiver() {
             "toggle" -> if (NowPlayingStore.current.isPlaying) tc.pause() else tc.play()
             // Spotify exposes shuffle / like as custom actions. Names vary, so match loosely.
             // Check Logcat (tag MW) for the real names and tighten these if needed.
-            "shuffle" -> custom(c, "SHUFFLE")   // TURN_SHUFFLE_ON / TURN_SHUFFLE_OFF
+            "shuffle" -> ShuffleModes.advance(c)   // off -> shuffle -> smart shuffle -> off
             "like" -> custom(c, "CHECK", "ADD", "PLUS", "LIKE", "SAVE", "HEART", "FAVOR") // CHECK_FILL = already saved
         }
     }

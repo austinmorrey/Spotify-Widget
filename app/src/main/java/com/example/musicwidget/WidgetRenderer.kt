@@ -111,7 +111,11 @@ object WidgetRenderer {
         rv.setTextViewText(R.id.device, s.output)
         rv.setImageViewResource(R.id.btn_play, if (s.isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
         // Shuffle looks dim when off; the like button is a tick when saved, a plus when not.
-        rv.setInt(R.id.btn_shuffle, "setImageAlpha", if (s.shuffleOn) 255 else 110)
+        rv.setImageViewResource(
+            R.id.btn_shuffle,
+            if (s.shuffle == ShuffleModes.SMART) R.drawable.ic_smart_shuffle else R.drawable.ic_shuffle
+        )
+        rv.setInt(R.id.btn_shuffle, "setImageAlpha", if (s.shuffle == ShuffleModes.OFF) 110 else 255)
         rv.setImageViewResource(R.id.btn_like, if (s.saved) R.drawable.ic_check_circle else R.drawable.ic_add_circle)
         rv.setImageViewBitmap(R.id.bg, background(s.art))
 

@@ -132,20 +132,20 @@ class MediaListenerService : NotificationListenerService() {
                 sampleTimeMs = ps?.lastPositionUpdateTime?.takeIf { it > 0 } ?: SystemClock.elapsedRealtime(),
                 speed = ps?.playbackSpeed?.takeIf { it > 0f } ?: 1f,
                 output = outputName(c),
-                shuffleOn = offers("SHUFFLE_OFF"),
+                shuffle = ShuffleModes.stateOf(actions),
                 saved = offers("CHECK"),
             )
         }
 
         Log.d(TAG, "publish: ${next.title} playing=${next.isPlaying} pos=${next.positionMs}/${next.durationMs}")
         ps?.customActions?.let { list ->
-            if (list.isNotEmpty()) Log.d(TAG, "custom actions: " + list.joinToString { it.action })
+            if (list.isNotEmpty()) Log.d(TAG, "custom actions: " + list.joinToString { "${it.action} (${it.name})" } + " -> shuffle state ${ShuffleModes.stateOf(list)}")
         }
 
         val needFull = old.title != next.title || old.artist != next.artist ||
             old.isPlaying != next.isPlaying || (old.art == null) != (next.art == null) ||
             old.output != next.output || old.durationMs != next.durationMs ||
-            old.shuffleOn != next.shuffleOn || old.saved != next.saved
+            old.shuffle != next.shuffle || old.saved != next.saved
 
         NowPlayingStore.current = next
         NowPlayingStore.controller = c

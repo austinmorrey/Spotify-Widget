@@ -14,7 +14,7 @@ data class NowPlaying(
     val sampleTimeMs: Long = 0L,    // SystemClock.elapsedRealtime() when positionMs was valid
     val speed: Float = 1f,
     val output: String = "This phone",
-    val shuffleOn: Boolean = false,   // Spotify is offering SHUFFLE_OFF
+    val shuffle: Int = ShuffleModes.OFF,   // OFF / SHUFFLE / SMART
     val saved: Boolean = false,       // Spotify is offering CHECK_FILL (track already in library)
 ) {
     /** Current position, extrapolated from the last sample so we never need to poll Spotify. */
