@@ -75,13 +75,19 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="5dp"
-                    android:ellipsize="end"
+                    android:ellipsize="marquee"
+                    android:focusable="true"
+                    android:focusableInTouchMode="true"
+                    android:marqueeRepeatLimit="marquee_forever"
                     android:fontFamily="sans-serif-medium"
-                    android:maxLines="1"
+                    android:singleLine="true"
                     android:text="Nothing playing"
                     android:textColor="#FFFFFFFF"
                     android:textSize="13sp"
-                    android:textStyle="bold" />
+                    android:textStyle="bold">
+                    <!-- Marquee only scrolls while the view has focus, and a widget can't set that from code -->
+                    <requestFocus />
+                </TextView>
             </LinearLayout>
 
             <!-- Seek bar: track, fill, animated wave, thumb (thumb = 14dp, inset 7dp) -->
