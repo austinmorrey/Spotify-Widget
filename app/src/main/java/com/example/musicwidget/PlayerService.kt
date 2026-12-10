@@ -51,10 +51,19 @@ class PlayerService : Service() {
      * wasn't, the launcher may have missed updates and still show an old song, so redraw it now
      * and again as soon as fresh data arrives.
      */
+    private var followUp: Job? = null
+
     private fun refreshNow() {
         forceFull = true
         WidgetRenderer.fullUpdate(applicationContext)
         wake.trySend(Unit)
+        // Once more a moment later with the fresh data: the launcher may not have been on screen
+        // yet (or may have been busy) the first time.
+        followUp?.cancel()
+        followUp = scope.launch {
+            delay(2_000)
+            WidgetRenderer.fullUpdate(applicationContext)
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

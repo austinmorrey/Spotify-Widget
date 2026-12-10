@@ -19,11 +19,11 @@ import java.security.SecureRandom
  * nothing sensitive lives in the app. The tokens are kept in this app's private storage.
  *
  * One-off setup: create an app at https://developer.spotify.com/dashboard, add the redirect
- * URI below to it, tick "Web API", and paste its Client ID here.
+ * URI below to it, tick "Web API", then paste its Client ID into this app's main screen.
+ * The Client ID is kept on the phone, not in the code.
  */
 object SpotifyAuth {
 
-    const val CLIENT_ID = "REMOVED"
     const val REDIRECT_URI = "com.example.musicwidget://callback"
 
     // The generic /me/library endpoints accept albums, artists, playlists etc., so they may want
@@ -34,6 +34,7 @@ object SpotifyAuth {
     private const val AUTH_URL = "https://accounts.spotify.com/authorize"
     private const val TOKEN_URL = "https://accounts.spotify.com/api/token"
     private const val PREFS = "mw_spotify_auth"
+    private const val CONFIG_PREFS = "mw_spotify_config"   // separate, so signing out doesn't erase the Client ID
 
     private val lock = Mutex()
 
@@ -41,7 +42,10 @@ object SpotifyAuth {
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
     private fun b64(b: ByteArray) = Base64.encodeToString(b, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
 
-    fun isConfigured() = !CLIENT_ID.startsWith("PASTE")
+    fun clientId(c: Context): String = c.getSharedPreferences(CONFIG_PREFS, Context.MODE_PRIVATE).getString("client_id", "") ?: ""
+    fun setClientId(c: Context, id: String) =
+        c.getSharedPreferences(CONFIG_PREFS, Context.MODE_PRIVATE).edit().putString("client_id", id.trim()).apply()
+    fun isConfigured(c: Context) = clientId(c).isNotBlank()
     // Tokens from an older version of the app (different scopes) count as signed out, so you get
     // asked to connect again and the new permissions are granted.
     fun isSignedIn(c: Context) =
@@ -59,7 +63,7 @@ object SpotifyAuth {
 
         val uri = Uri.parse(AUTH_URL).buildUpon()
             .appendQueryParameter("response_type", "code")
-            .appendQueryParameter("client_id", CLIENT_ID)
+            .appendQueryParameter("client_id", clientId(activity))
             .appendQueryParameter("scope", SCOPES)
             .appendQueryParameter("redirect_uri", REDIRECT_URI)
             .appendQueryParameter("code_challenge_method", "S256")
@@ -83,7 +87,7 @@ object SpotifyAuth {
             Http.request(
                 "POST", TOKEN_URL,
                 form = "grant_type=authorization_code&code=${enc(code)}&redirect_uri=${enc(REDIRECT_URI)}" +
-                    "&client_id=${enc(CLIENT_ID)}&code_verifier=${enc(verifier)}"
+                    "&client_id=${enc(clientId(c))}&code_verifier=${enc(verifier)}"
             )
         }
         if (r.code != 200) return false
@@ -102,7 +106,7 @@ object SpotifyAuth {
         val r = withContext(Dispatchers.IO) {
             Http.request(
                 "POST", TOKEN_URL,
-                form = "grant_type=refresh_token&refresh_token=${enc(refresh)}&client_id=${enc(CLIENT_ID)}"
+                form = "grant_type=refresh_token&refresh_token=${enc(refresh)}&client_id=${enc(clientId(c))}"
             )
         }
         when {

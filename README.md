@@ -36,10 +36,10 @@ The widget uses the Spotify Web API. You sign in once (Authorization Code flow w
 ## Setup
 
 1. Go to https://developer.spotify.com/dashboard and create an app. Tick "Web API" and add this redirect URI: `com.example.musicwidget://callback`
-2. Copy the app's Client ID into `CLIENT_ID` in `SpotifyAuth.kt`.
+2. Copy the app's Client ID. You'll paste it into the app itself in step 5, so it never goes into the code.
 3. Clone the repo, open it in Android Studio and let Gradle sync.
 4. Run it on your phone. USB debugging or wireless debugging both work.
-5. When the app opens, allow notifications (this only shows the small "keeping the widget up to date" notification) and tap Connect Spotify.
+5. When the app opens, allow notifications (this only shows the small "keeping the widget up to date" notification), paste your Client ID into the box and tap Connect Spotify.
 6. Long-press the home screen, open Widgets, find the widget and add it.
 
 If the widget stops updating, set the app's battery usage to Unrestricted in Settings.

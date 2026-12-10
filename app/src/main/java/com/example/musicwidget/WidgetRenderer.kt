@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.*
+import android.os.SystemClock
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
@@ -34,6 +35,12 @@ object WidgetRenderer {
     // The widget switches to res/layout/widget_music_tall.xml once the launcher gives it at least
     // this much height (dp). One row is about 100dp, two rows about 200dp on most launchers.
     private const val TALL_MIN_DP = 150f
+
+    // After a full update (several MB of bitmaps) the launcher needs a moment to unpack it. If another
+    // update arrives before it has finished, it abandons the first one and the widget stays on the
+    // old song. So the small seek-bar updates wait this long after every full update.
+    private const val SETTLE_MS = 1200L
+    private var lastFullAt = 0L
 
     // Must match res/layout/widget_music.xml and widget_music_tall.xml
     private const val H_PADDING_DP = 22f
@@ -89,6 +96,7 @@ object WidgetRenderer {
             lastKey[id] = keyFor(context, mgr, id, s)
             mgr.updateAppWidget(id, rv)
         }
+        lastFullAt = SystemClock.elapsedRealtime()
     }
 
     /**
@@ -103,6 +111,7 @@ object WidgetRenderer {
      * now and then in case the launcher rebuilt the widget.
      */
     fun tick(context: Context) {
+        if (SystemClock.elapsedRealtime() - lastFullAt < SETTLE_MS) return   // let the last full update land first
         val mgr = AppWidgetManager.getInstance(context)
         val s = NowPlayingStore.current
         for (id in ids(context, mgr)) {

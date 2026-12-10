@@ -14,9 +14,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -34,12 +37,14 @@ class MainActivity : ComponentActivity() {
     private var signedIn by mutableStateOf(false)
     private var message by mutableStateOf("")
     private var usageGranted by mutableStateOf(false)
+    private var clientIdInput by mutableStateOf("")
 
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         signedIn = SpotifyAuth.isSignedIn(this)
+        clientIdInput = SpotifyAuth.clientId(this)
         handleRedirect(intent)
 
         // The service's notification is hidden unless this is granted. The service works either way.
@@ -59,9 +64,10 @@ class MainActivity : ComponentActivity() {
                     ) {
                         Text(
                             when {
-                                !SpotifyAuth.isConfigured() -> "Paste your Spotify Client ID into SpotifyAuth.kt first."
                                 signedIn -> "Connected to Spotify. Add the widget from your home screen's widget picker."
-                                else -> "Not connected to Spotify yet."
+                                else -> "Not connected to Spotify yet. Create an app in the Spotify developer dashboard " +
+                                    "(developer.spotify.com/dashboard), tick \"Web API\", add the redirect URI below to it, " +
+                                    "then paste its Client ID here."
                             }
                         )
                         if (message.isNotEmpty()) Text(message)
@@ -74,9 +80,21 @@ class MainActivity : ComponentActivity() {
                             }) { Text("Open Usage access settings") }
                         }
                         if (!signedIn) {
+                            Text("Redirect URI to add in the dashboard:")
+                            SelectionContainer { Text(SpotifyAuth.REDIRECT_URI) }
+                            OutlinedTextField(
+                                value = clientIdInput,
+                                onValueChange = { clientIdInput = it.trim() },
+                                label = { Text("Spotify Client ID") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                             Button(
-                                enabled = SpotifyAuth.isConfigured(),
-                                onClick = { SpotifyAuth.beginLogin(this@MainActivity) },
+                                enabled = clientIdInput.isNotBlank(),
+                                onClick = {
+                                    SpotifyAuth.setClientId(this@MainActivity, clientIdInput)
+                                    SpotifyAuth.beginLogin(this@MainActivity)
+                                },
                             ) { Text("Connect Spotify") }
                         } else {
                             OutlinedButton(onClick = {
