@@ -1,13 +1,13 @@
 package com.example.musicwidget
 
 import android.graphics.Bitmap
-import android.media.session.MediaController
 import android.os.SystemClock
 
 data class NowPlaying(
     val title: String = "Nothing playing",
     val artist: String = "",
     val art: Bitmap? = null,
+    val trackUri: String = "",
     val isPlaying: Boolean = false,
     val durationMs: Long = 0L,
     val positionMs: Long = 0L,      // position at sampleTimeMs
@@ -15,9 +15,9 @@ data class NowPlaying(
     val speed: Float = 1f,
     val output: String = "This phone",
     val shuffle: Int = ShuffleModes.OFF,   // OFF / SHUFFLE / SMART
-    val saved: Boolean = false,       // Spotify is offering CHECK_FILL (track already in library)
+    val saved: Boolean = false,            // track is in the user's library
 ) {
-    /** Current position, extrapolated from the last sample so we never need to poll Spotify. */
+    /** Current position, extrapolated from the last sample so we only need to ask Spotify every few seconds. */
     fun positionNow(): Long {
         if (!isPlaying) return positionMs
         val p = positionMs + ((SystemClock.elapsedRealtime() - sampleTimeMs) * speed).toLong()
@@ -27,5 +27,11 @@ data class NowPlaying(
 
 object NowPlayingStore {
     @Volatile var current = NowPlaying()
-    @Volatile var controller: MediaController? = null
+
+    /** Bumped on every button press, so a poll that was already in flight can be thrown away. */
+    @Volatile var epoch = 0
+
+    /** Library status of one track, remembered so we only ask Spotify once per track. */
+    @Volatile var savedFor: String? = null
+    @Volatile var savedValue = false
 }

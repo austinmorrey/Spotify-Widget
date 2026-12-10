@@ -9,6 +9,7 @@ class MusicWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         WidgetRenderer.fullUpdate(context)
+        if (SpotifyAuth.isSignedIn(context)) PlayerService.start(context.applicationContext)
     }
 
     // Called when you resize the widget: redo the layout maths.

@@ -137,11 +137,22 @@ object WidgetRenderer {
         rv.setOnClickPendingIntent(R.id.btn_like, action(context, "like"))
         rv.setOnClickPendingIntent(R.id.output_icon, action(context, "theme"))
 
-        // Tapping the card itself opens Spotify.
-        context.packageManager.getLaunchIntentForPackage(SPOTIFY)?.let {
+        // Tapping the card itself opens Spotify. getLaunchIntentForPackage needs the <queries> entry
+        // in the manifest; the fallback names the package directly in case it still comes back null.
+        val spotify = context.packageManager.getLaunchIntentForPackage(SPOTIFY)
+            ?: Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(SPOTIFY)
+        rv.setOnClickPendingIntent(
+            R.id.root,
+            PendingIntent.getActivity(context, 0, spotify, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        )
+        // Not signed in yet: tapping the card opens the connect screen instead.
+        if (!SpotifyAuth.isSignedIn(context)) {
             rv.setOnClickPendingIntent(
                 R.id.root,
-                PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                PendingIntent.getActivity(
+                    context, 1, Intent(context, MainActivity::class.java),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
             )
         }
     }

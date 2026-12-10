@@ -19,46 +19,44 @@ A custom Spotify home screen widget for Samsung phones, styled after the One UI 
 
 ## How it works
 
-The widget doesn't use the Spotify Web API, so there are no API keys and no login. Instead it reads Spotify's Android media session.
+The widget uses the Spotify Web API. You sign in once (Authorization Code flow with PKCE, so there is no client secret in the app).
 
-1. `MediaListenerService` is a notification listener. It finds Spotify's media session and watches the track, cover art, playback state and position.
+1. `PlayerService` is a foreground service. While the screen is on it asks `GET /me/player` every 3 seconds (8 when paused) for the track, cover art, position, shuffle state and device name. Between polls it moves the seek bar itself from the last known position.
 2. `WidgetRenderer` builds the widget with plain `RemoteViews` and sends it to the launcher.
-3. Buttons send commands back to Spotify through the media session's transport controls and custom actions.
-
-Shuffle and save use the custom actions Spotify exposes on its session, such as `TURN_SHUFFLE_ON` and `CHECK_FILL`.
+3. Buttons call the Web API (`/me/player/play`, `pause`, `next`, `previous`, `shuffle`, and `/me/library` for save). The widget updates straight away and the next poll corrects it if Spotify disagreed.
 
 ## Requirements
 
 - Android 12 (API 31) or higher
 - A Samsung phone running One UI (other launchers should work, but I've only tested Samsung's)
-- Spotify installed
+- Spotify installed, with something playing on any of your devices
+- A Spotify Premium account. Development Mode apps need the app owner to have Premium, and playback control needs it too
 - Android Studio to build it
-- Notification access granted to the app
 
 ## Setup
 
-1. Clone the repo and open it in Android Studio.
-2. Let Gradle sync. The project needs these dependencies:
-   ```
-   implementation("androidx.palette:palette-ktx:1.0.0")
-   implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
-   ```
-3. Run it on your phone. USB debugging or wireless debugging both work.
-4. When the app opens, grant notification access. You can also find it under Settings > Notifications > Notification access.
-5. Play something in Spotify.
+1. Go to https://developer.spotify.com/dashboard and create an app. Tick "Web API" and add this redirect URI: `com.example.musicwidget://callback`
+2. Copy the app's Client ID into `CLIENT_ID` in `SpotifyAuth.kt`.
+3. Clone the repo, open it in Android Studio and let Gradle sync.
+4. Run it on your phone. USB debugging or wireless debugging both work.
+5. When the app opens, allow notifications (this only shows the small "keeping the widget up to date" notification) and tap Connect Spotify.
 6. Long-press the home screen, open Widgets, find the widget and add it.
 
-If the widget doesn't update, turn notification access off and on again for the app, and set the app's battery usage to Unrestricted in Settings.
+If the widget stops updating, set the app's battery usage to Unrestricted in Settings.
 
 ## Project structure
 
 | File | What it does |
 |---|---|
-| `MediaListenerService.kt` | Watches Spotify's media session and drives the updates |
+| `SpotifyAuth.kt` | Login (PKCE), token storage and refresh |
+| `SpotifyApi.kt` | The Web API calls and parsing the playback state |
+| `Http.kt` | Small HTTP helper |
+| `PlayerService.kt` | Polls Spotify, moves the seek bar between polls, drives the updates |
 | `WidgetRenderer.kt` | Builds the widget: background, wave frames, seek bar and buttons |
 | `MusicWidgetProvider.kt` | The widget's entry point for the launcher |
 | `TransportReceiver.kt` | Handles button taps |
-| `ShuffleModes.kt` | Works out the shuffle state and moves to the next one |
+| `BootReceiver.kt` | Restarts the service after a reboot |
+| `ShuffleModes.kt` | Shuffle states |
 | `Themes.kt` | Colour sets, including the album art colours |
 | `NowPlaying.kt` | The data the widget shows |
 | `res/layout/widget_music.xml` | The widget layout |
@@ -68,7 +66,7 @@ If the widget doesn't update, turn notification access off and on again for the 
 
 - **Colour set:** tap the output icon on the widget, or change the starting theme in `Themes.kt`.
 - **Wave speed:** `android:flipInterval` on the `ViewFlipper` in `widget_music.xml`. A bigger number is slower.
-- **Smoothness vs battery:** `TICK_MS` in `MediaListenerService.kt`. A smaller number gives smoother movement but sends more updates.
+- **Smoothness vs battery:** `TICK_MS` in `PlayerService.kt` (and `PLAYING_MS` for how often Spotify is asked). A smaller number gives smoother movement but sends more updates.
 - **Album art look:** `ART_ZOOM` in `WidgetRenderer.kt`, and the brightness value in `background()`.
 - **Size:** the card height in `widget_music.xml`, and the size settings in `music_widget_info.xml`.
 
@@ -76,16 +74,17 @@ If the widget doesn't update, turn notification access off and on again for the 
 
 - Widgets can't animate on their own. The seek bar only moves when the app sends an update, so it moves in small steps rather than a true slide.
 - You can't drag the seek bar. Widgets only accept taps.
-- The output device name is a best guess. Android doesn't give apps the Spotify Connect device name.
-- Shuffle and save depend on the custom actions Spotify offers. Spotify can change these in any update.
-- The album art colours use Android's Palette tool, so they won't always match Samsung's own player.
+- The Web API has no push updates, so changes made in Spotify can take up to 3 seconds to show.
+- Smart shuffle can't be switched from the Web API, so the shuffle button toggles plain shuffle on and off.
+- Spotify limits Development Mode apps (Premium owner, up to 5 users) and has no published rate limit, so don't poll much faster than every 2 seconds.
+- The album art colours are worked out by the app, so they won't always match Samsung's own player.
 
 ## What I learned
 
 - Why Jetpack Glance couldn't do what I wanted, and how `RemoteViews` works instead
 - How the launcher merges and re-applies widget updates, and why sending the whole widget several times a second makes it freeze
 - Using `ViewFlipper` to run an animation inside a widget, and why adding its frames in code made it reset
-- Reading media sessions and custom actions through a notification listener
+- Signing in with OAuth PKCE and polling the Spotify Web API from a foreground service
 
 ## Notes
 
