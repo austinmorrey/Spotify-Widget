@@ -59,7 +59,8 @@ If the widget stops updating, set the app's battery usage to Unrestricted in Set
 | `ShuffleModes.kt` | Shuffle states |
 | `Themes.kt` | Colour sets, including the album art colours |
 | `NowPlaying.kt` | The data the widget shows |
-| `res/layout/widget_music.xml` | The widget layout |
+| `res/layout/widget_music.xml` | The one-row widget layout (the default) |
+| `res/layout/widget_music_tall.xml` | The two-row layout, used automatically when the widget is resized taller (`TALL_MIN_DP` in `WidgetRenderer.kt`) |
 | `res/xml/music_widget_info.xml` | Widget size and launcher settings |
 
 ## Things you can change

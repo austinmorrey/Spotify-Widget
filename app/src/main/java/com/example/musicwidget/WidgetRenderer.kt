@@ -12,6 +12,7 @@ import android.view.View
 import android.widget.RemoteViews
 import kotlin.math.PI
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 
@@ -30,7 +31,11 @@ object WidgetRenderer {
 
     private const val SPOTIFY = "com.spotify.music"
 
-    // Must match res/layout/widget_music.xml
+    // The widget switches to res/layout/widget_music_tall.xml once the launcher gives it at least
+    // this much height (dp). One row is about 100dp, two rows about 200dp on most launchers.
+    private const val TALL_MIN_DP = 150f
+
+    // Must match res/layout/widget_music.xml and widget_music_tall.xml
     private const val H_PADDING_DP = 22f
     private const val THUMB_DP = 14f
 
@@ -49,20 +54,37 @@ object WidgetRenderer {
     private var thumbBmp: Bitmap? = null
     private var thumbColor = 0
     private var bgArt: Bitmap? = null
-    private var bgCache: Bitmap? = null
+    private var bgCompact: Bitmap? = null
+    private var bgTall: Bitmap? = null
+    private var coverArt: Bitmap? = null
+    private var coverBmp: Bitmap? = null
+    private val tallOf = HashMap<Int, Boolean>()   // which layout each widget is currently using
     private val widthCache = HashMap<Int, Float>()
     private val lastKey = HashMap<Int, Long>()   // what each widget is currently showing
 
     private fun ids(context: Context, mgr: AppWidgetManager): IntArray =
         mgr.getAppWidgetIds(ComponentName(context, MusicWidgetProvider::class.java))
 
+    private fun layoutFor(tall: Boolean) = if (tall) R.layout.widget_music_tall else R.layout.widget_music
+
+    // Height the launcher currently gives this widget: portrait uses the max height, landscape the min.
+    private fun isTall(context: Context, mgr: AppWidgetManager, id: Int): Boolean {
+        val land = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val dp = mgr.getAppWidgetOptions(id).getInt(
+            if (land) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0
+        )
+        return dp >= TALL_MIN_DP
+    }
+
     fun fullUpdate(context: Context) {
         val mgr = AppWidgetManager.getInstance(context)
         val s = NowPlayingStore.current
         widthCache.clear()
         for (id in ids(context, mgr)) {
-            val rv = RemoteViews(context.packageName, R.layout.widget_music)
-            applyStatic(context, rv, s)
+            val tall = isTall(context, mgr, id)
+            tallOf[id] = tall
+            val rv = RemoteViews(context.packageName, layoutFor(tall))
+            applyStatic(context, rv, s, tall)
             applyTick(context, mgr, id, rv, s)
             lastKey[id] = keyFor(context, mgr, id, s)
             mgr.updateAppWidget(id, rv)
@@ -87,7 +109,9 @@ object WidgetRenderer {
             val key = keyFor(context, mgr, id, s)
             if (lastKey[id] == key) continue
             lastKey[id] = key
-            val rv = RemoteViews(context.packageName, R.layout.widget_music)
+            // Must be the same layout as the last full update, or the launcher would rebuild the widget.
+            val tall = tallOf.getOrPut(id) { isTall(context, mgr, id) }
+            val rv = RemoteViews(context.packageName, layoutFor(tall))
             applyTick(context, mgr, id, rv, s)
             mgr.updateAppWidget(id, rv)
         }
@@ -103,11 +127,22 @@ object WidgetRenderer {
 
     // ---------- things that only change on track / state / colour change ----------
 
-    private fun applyStatic(context: Context, rv: RemoteViews, s: NowPlaying) {
+    private fun applyStatic(context: Context, rv: RemoteViews, s: NowPlaying, tall: Boolean) {
         val theme = Themes.current(context, s.art)
 
-        val title = if (s.artist.isBlank()) s.title else "${s.title}  \u2022  ${s.artist}"
-        rv.setTextViewText(R.id.title, title)
+        if (tall) {
+            rv.setTextViewText(R.id.title, s.title)
+            rv.setTextViewText(R.id.artist, s.artist)
+            val cv = cover(s.art)
+            if (cv != null) {
+                rv.setViewVisibility(R.id.cover, View.VISIBLE)
+                rv.setImageViewBitmap(R.id.cover, cv)
+            } else {
+                rv.setViewVisibility(R.id.cover, View.INVISIBLE)
+            }
+        } else {
+            rv.setTextViewText(R.id.title, if (s.artist.isBlank()) s.title else "${s.title}  \u2022  ${s.artist}")
+        }
         rv.setTextViewText(R.id.device, s.output)
         rv.setImageViewResource(R.id.btn_play, if (s.isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
         // Shuffle looks dim when off; the like button is a tick when saved, a plus when not.
@@ -117,7 +152,7 @@ object WidgetRenderer {
         )
         rv.setInt(R.id.btn_shuffle, "setImageAlpha", if (s.shuffle == ShuffleModes.OFF) 110 else 255)
         rv.setImageViewResource(R.id.btn_like, if (s.saved) R.drawable.ic_check_circle else R.drawable.ic_add_circle)
-        rv.setImageViewBitmap(R.id.bg, background(s.art))
+        rv.setImageViewBitmap(R.id.bg, background(s.art, tall))
 
         // Colours: bar fill is a white shape tinted with the theme colour; thumb is a bitmap.
         rv.setInt(R.id.track_fill, "setColorFilter", theme.fill)
@@ -199,13 +234,37 @@ object WidgetRenderer {
 
     // ---------- card background: dimmed album art with rounded corners ----------
 
-    private fun background(art: Bitmap?): Bitmap {
-        val cached = bgCache
-        if (cached != null && bgArt === art) return cached
+    private fun background(art: Bitmap?, tall: Boolean): Bitmap {
+        if (bgArt !== art) { bgArt = art; bgCompact = null; bgTall = null }
+        (if (tall) bgTall else bgCompact)?.let { return it }
+        // Same shape as the card (about 3.8 : 1 compact, 1.85 : 1 tall) so the corners don't stretch.
+        val out = drawBackground(art, if (tall) 540 else 260)
+        if (tall) bgTall = out else bgCompact = out
+        return out
+    }
 
-        // Roughly the same shape as the card (about 3.8 : 1) so corners don't stretch.
+    // Square, rounded cover for the tall layout. Cropped from the centre of the album art.
+    private fun cover(art: Bitmap?): Bitmap? {
+        if (art == null) return null
+        if (coverArt === art) coverBmp?.let { return it }
+        val size = 320
+        val side = min(art.width, art.height)
+        val src = Rect((art.width - side) / 2, (art.height - side) / 2, (art.width + side) / 2, (art.height + side) / 2)
+        val dst = RectF(0f, 0f, size.toFloat(), size.toFloat())
+        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        c.drawRoundRect(dst, 48f, 48f, p)                       // the rounded mask
+        p.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN) // keep the art only inside it
+        p.isFilterBitmap = true
+        c.drawBitmap(art, src, dst, p)
+        coverArt = art
+        coverBmp = out
+        return out
+    }
+
+    private fun drawBackground(art: Bitmap?, h: Int): Bitmap {
         val w = 1000
-        val h = 260
         val radius = 74f
 
         val tmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -261,8 +320,6 @@ object WidgetRenderer {
         Canvas(out).drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), radius, radius, p)
         tmp.recycle()
 
-        bgCache = out
-        bgArt = art
         return out
     }
 

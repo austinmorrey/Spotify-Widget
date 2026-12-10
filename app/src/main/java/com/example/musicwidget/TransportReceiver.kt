@@ -10,6 +10,10 @@ import kotlinx.coroutines.*
 
 class TransportReceiver : BroadcastReceiver() {
 
+    private companion object {
+        const val RESTART_AFTER_MS = 3_000L
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext
         val what = intent.action?.substringAfterLast('.')
@@ -53,7 +57,17 @@ class TransportReceiver : BroadcastReceiver() {
                 if (s.isPlaying) SpotifyApi.pause(c) else SpotifyApi.play(c)
             }
             "next" -> SpotifyApi.next(c)
-            "prev" -> SpotifyApi.previous(c)
+            "prev" -> {
+                // Like Spotify's own button: more than 3 seconds in, go back to the start of this
+                // song; otherwise go to the previous one.
+                if (s.positionNow() > RESTART_AFTER_MS) {
+                    NowPlayingStore.current = s.copy(positionMs = 0, sampleTimeMs = SystemClock.elapsedRealtime())
+                    WidgetRenderer.tick(c)
+                    SpotifyApi.seek(c, 0)
+                } else {
+                    SpotifyApi.previous(c)
+                }
+            }
             "shuffle" -> {
                 val on = s.shuffle == ShuffleModes.OFF          // off -> shuffle; shuffle or smart -> off
                 NowPlayingStore.current = s.copy(shuffle = if (on) ShuffleModes.SHUFFLE else ShuffleModes.OFF)

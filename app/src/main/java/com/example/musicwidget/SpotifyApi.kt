@@ -55,6 +55,7 @@ object SpotifyApi {
     suspend fun pause(c: Context) = call(c, "PUT", "/me/player/pause").code
     suspend fun next(c: Context) = call(c, "POST", "/me/player/next").code
     suspend fun previous(c: Context) = call(c, "POST", "/me/player/previous").code
+    suspend fun seek(c: Context, positionMs: Long) = call(c, "PUT", "/me/player/seek?position_ms=$positionMs").code
     suspend fun setShuffle(c: Context, on: Boolean) = call(c, "PUT", "/me/player/shuffle?state=$on").code
 
     // Since the February 2026 changes, saving uses the generic /me/library endpoints and URIs.
