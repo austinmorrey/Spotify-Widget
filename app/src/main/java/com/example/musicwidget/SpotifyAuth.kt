@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -44,14 +46,14 @@ object SpotifyAuth {
 
     fun clientId(c: Context): String = c.getSharedPreferences(CONFIG_PREFS, Context.MODE_PRIVATE).getString("client_id", "") ?: ""
     fun setClientId(c: Context, id: String) =
-        c.getSharedPreferences(CONFIG_PREFS, Context.MODE_PRIVATE).edit().putString("client_id", id.trim()).apply()
-    fun isConfigured(c: Context) = clientId(c).isNotBlank()
+        c.getSharedPreferences(CONFIG_PREFS, Context.MODE_PRIVATE).edit { putString("client_id", id.trim()) }
+
     // Tokens from an older version of the app (different scopes) count as signed out, so you get
     // asked to connect again and the new permissions are granted.
     fun isSignedIn(c: Context) =
         prefs(c).let { it.getString("refresh", null) != null && it.getString("scopes", null) == SCOPES }
 
-    fun signOut(c: Context) = prefs(c).edit().clear().apply()
+    fun signOut(c: Context) = prefs(c).edit { clear() }
 
     /** Opens Spotify's login page in the browser. The result comes back to MainActivity. */
     fun beginLogin(activity: Activity) {
@@ -59,9 +61,9 @@ object SpotifyAuth {
         val verifier = b64(ByteArray(48).also { rnd.nextBytes(it) })
         val challenge = b64(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()))
         val state = b64(ByteArray(16).also { rnd.nextBytes(it) })
-        prefs(activity).edit().putString("verifier", verifier).putString("state", state).apply()
+        prefs(activity).edit { putString("verifier", verifier).putString("state", state) }
 
-        val uri = Uri.parse(AUTH_URL).buildUpon()
+        val uri = AUTH_URL.toUri().buildUpon()
             .appendQueryParameter("response_type", "code")
             .appendQueryParameter("client_id", clientId(activity))
             .appendQueryParameter("scope", SCOPES)
@@ -78,7 +80,7 @@ object SpotifyAuth {
         val p = prefs(c)
         val verifier = p.getString("verifier", null)
         val expected = p.getString("state", null)
-        p.edit().remove("verifier").remove("state").apply()
+        p.edit { remove("verifier").remove("state") }
 
         val code = data.getQueryParameter("code") ?: return false
         if (verifier == null || data.getQueryParameter("state") != expected) return false
@@ -109,20 +111,20 @@ object SpotifyAuth {
                 form = "grant_type=refresh_token&refresh_token=${enc(refresh)}&client_id=${enc(clientId(c))}"
             )
         }
-        when {
-            r.code == 200 -> JSONObject(r.body).also { save(c, it, refresh) }.getString("access_token")
-            r.code == 400 || r.code == 401 -> { signOut(c); null }   // refresh token revoked
-            else -> null                                              // offline etc: try again later
+        when (r.code) {
+            200 -> JSONObject(r.body).also { save(c, it, refresh) }.getString("access_token")
+            400, 401 -> { signOut(c); null }   // refresh token revoked
+            else -> null                       // offline etc: try again later
         }
     }
 
     private fun save(c: Context, j: JSONObject, oldRefresh: String?) {
         val refresh = j.optString("refresh_token").ifBlank { oldRefresh ?: "" }
-        val e = prefs(c).edit()
-        if (oldRefresh == null) e.putString("scopes", SCOPES)   // a fresh login, not a refresh
-        e.putString("access", j.getString("access_token"))
-            .putLong("expires", System.currentTimeMillis() + j.optLong("expires_in", 3600) * 1000)
-            .putString("refresh", refresh)
-            .apply()
+        prefs(c).edit {
+            if (oldRefresh == null) putString("scopes", SCOPES)   // a fresh login, not a refresh
+            putString("access", j.getString("access_token"))
+            putLong("expires", System.currentTimeMillis() + j.optLong("expires_in", 3600) * 1000)
+            putString("refresh", refresh)
+        }
     }
 }

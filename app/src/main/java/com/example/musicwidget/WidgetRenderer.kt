@@ -11,8 +11,10 @@ import android.os.SystemClock
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.get
+import androidx.core.graphics.scale
 import kotlin.math.PI
-import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
@@ -260,7 +262,7 @@ object WidgetRenderer {
         val side = min(art.width, art.height)
         val src = Rect((art.width - side) / 2, (art.height - side) / 2, (art.width + side) / 2, (art.height + side) / 2)
         val dst = RectF(0f, 0f, size.toFloat(), size.toFloat())
-        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val out = createBitmap(size, size)
         val c = Canvas(out)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         c.drawRoundRect(dst, 48f, 48f, p)                       // the rounded mask
@@ -276,7 +278,7 @@ object WidgetRenderer {
         val w = 1000
         val radius = 74f
 
-        val tmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val tmp = createBitmap(w, h)
         val tc = Canvas(tmp)
         tc.drawColor(if (art == null) 0xFF0B0B0D.toInt() else Color.BLACK)
 
@@ -301,7 +303,7 @@ object WidgetRenderer {
             val left = (w - dw) / 2f
             val top = (h - dh) / 2f
 
-            val layer = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val layer = createBitmap(w, h)
             val lc = Canvas(layer)
             lc.drawBitmap(art, null, RectF(left, top, left + dw, top + dh), Paint(Paint.FILTER_BITMAP_FLAG))
 
@@ -322,7 +324,7 @@ object WidgetRenderer {
         }
         tc.drawColor(0x55000000) // light scrim so the text stays readable
 
-        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val out = createBitmap(w, h)
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = BitmapShader(tmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
         }
@@ -334,10 +336,10 @@ object WidgetRenderer {
 
     // Average colour of the cover, darkened so it works as a card background.
     private fun baseColorFrom(art: Bitmap): Int {
-        val small = Bitmap.createScaledBitmap(art, 16, 16, true)
+        val small = art.scale(16, 16)
         var r = 0L; var g = 0L; var b = 0L
         for (y in 0 until small.height) for (x in 0 until small.width) {
-            val px = small.getPixel(x, y)
+            val px = small[x, y]
             r += Color.red(px); g += Color.green(px); b += Color.blue(px)
         }
         val n = small.width * small.height
@@ -353,7 +355,7 @@ object WidgetRenderer {
     private fun thumb(fill: Int): Bitmap {
         thumbBmp?.let { if (thumbColor == fill) return it }
         val s = 84
-        val b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val b = createBitmap(s, s)
         val c = Canvas(b)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         p.color = fill
@@ -388,26 +390,26 @@ object WidgetRenderer {
         )
         return List(WAVE_FRAMES) { i ->
             val t = 2.0 * PI * i / WAVE_FRAMES
-            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val bmp = createBitmap(w, h)
             val c = Canvas(bmp)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-            for (l in layers) {
+            for ((amp, freq, m, color) in layers) {
                 val path = Path()
                 path.moveTo(0f, h.toFloat())
                 var px = 0
                 while (px <= w) {
                     val x = px.toDouble() / w
-                    // hump that rises quickly on the left and dies out at the playhead
+                    // hump that rises quickly on the left and dies out at the play head
                     val env = x.pow(0.55) * (1 - x).pow(1.2) / 0.336
                     // integer multiples of t, so the last frame flows back into the first
-                    val osc = 0.5 + 0.5 * sin(2 * PI * l.freq * x + l.m * t)
-                    val y = h - (h * 0.95 * l.amp * env * osc).toFloat()
+                    val osc = 0.5 + 0.5 * sin(2 * PI * freq * x + m * t)
+                    val y = h - (h * 0.95 * amp * env * osc).toFloat()
                     path.lineTo(px.toFloat(), y)
                     px += 2
                 }
                 path.lineTo(w.toFloat(), h.toFloat())
                 path.close()
-                paint.color = l.color
+                paint.color = color
                 c.drawPath(path, paint)
             }
             bmp

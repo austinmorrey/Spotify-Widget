@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
 import kotlinx.coroutines.*
+import kotlin.time.Duration.Companion.milliseconds
 
 class TransportReceiver : BroadcastReceiver() {
 
@@ -99,7 +100,7 @@ class TransportReceiver : BroadcastReceiver() {
             }
             Toast.makeText(c, msg, Toast.LENGTH_SHORT).show()
         }
-        delay(600)                 // Spotify takes a moment to report the new state
+        delay(600.milliseconds)                 // Spotify takes a moment to report the new state
         NowPlayingStore.epoch++    // make sure the poll below isn't discarded
         PlayerService.nudge(c)     // = poll now
     }

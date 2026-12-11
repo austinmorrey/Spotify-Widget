@@ -3,6 +3,9 @@ package com.example.musicwidget
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.core.content.edit
+import androidx.core.graphics.get
+import androidx.core.graphics.scale
 
 /** fill = played part of the bar + thumb. wave = 3 ARGB colours, back layer to front layer. */
 class WidgetTheme(val name: String, val fill: Int, val wave: IntArray)
@@ -38,7 +41,7 @@ object Themes {
     /** Moves to the next colour set and saves it. */
     fun next(c: Context): WidgetTheme {
         val n = (index(c) + 1) % all.size
-        prefs(c).edit().putInt(KEY, n).apply()
+        prefs(c).edit { putInt(KEY, n) }
         return all[n]
     }
 
@@ -52,8 +55,8 @@ object Themes {
         "Album art", a,
         intArrayOf(
             withAlpha(a, 0x99),
-            withAlpha(mix(a, Color.WHITE, 0.55f), 0x88),
-            withAlpha(mix(a, Color.WHITE, 0.90f), 0xE6),
+            withAlpha(mixWithWhite(a, 0.55f), 0x88),
+            withAlpha(mixWithWhite(a, 0.90f), 0xE6),
         )
     )
 
@@ -61,12 +64,12 @@ object Themes {
     private fun accentFromArt(art: Bitmap?): Int {
         val fallback = 0xFF5C70B8.toInt()
         if (art == null) return fallback
-        val small = Bitmap.createScaledBitmap(art, 24, 24, true)
+        val small = art.scale(24, 24)
         val hsv = FloatArray(3)
         var best = 0f
         var bestColor = fallback
         for (y in 0 until small.height) for (x in 0 until small.width) {
-            val px = small.getPixel(x, y)
+            val px = small[x, y]
             Color.colorToHSV(px, hsv)
             val score = hsv[1] * hsv[2]
             if (score > best) { best = score; bestColor = px }
@@ -79,9 +82,10 @@ object Themes {
 
     private fun withAlpha(c: Int, alpha: Int) = (c and 0x00FFFFFF) or (alpha shl 24)
 
-    private fun mix(a: Int, b: Int, t: Float): Int = Color.rgb(
-        (Color.red(a) + (Color.red(b) - Color.red(a)) * t).toInt(),
-        (Color.green(a) + (Color.green(b) - Color.green(a)) * t).toInt(),
-        (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t).toInt(),
+    // Moves colour `a` towards white by `t` (0 = unchanged, 1 = white).
+    private fun mixWithWhite(a: Int, t: Float): Int = Color.rgb(
+        (Color.red(a) + (255 - Color.red(a)) * t).toInt(),
+        (Color.green(a) + (255 - Color.green(a)) * t).toInt(),
+        (Color.blue(a) + (255 - Color.blue(a)) * t).toInt(),
     )
 }

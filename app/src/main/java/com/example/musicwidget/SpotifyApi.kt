@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.core.graphics.scale
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -76,7 +77,7 @@ object SpotifyApi {
     suspend fun fetchArt(url: String): Bitmap? = withContext(Dispatchers.IO) {
         val bytes = Http.bytes(url) ?: return@withContext null
         val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@withContext null
-        if (src.width > 640) Bitmap.createScaledBitmap(src, 640, (src.height * 640f / src.width).toInt(), true) else src
+        if (src.width > 640) src.scale(640, (src.height * 640f / src.width).toInt()) else src
     }
 
     // ---------------------------------------------------------------------------------------

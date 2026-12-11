@@ -1,5 +1,6 @@
 package com.example.musicwidget
 
+import android.util.Log
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -34,6 +35,7 @@ object Http {
             val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
             HttpResult(code, body, conn.getHeaderField("Retry-After")?.toIntOrNull() ?: 0)
         } catch (e: IOException) {
+            Log.w("MW", "$method failed: ${e.message}")
             HttpResult(-1, "", 0)
         } finally {
             conn.disconnect()
@@ -50,6 +52,7 @@ object Http {
             conn.disconnect()
         }
     } catch (e: IOException) {
+        Log.w("MW", "download failed: ${e.message}")
         null
     }
 }

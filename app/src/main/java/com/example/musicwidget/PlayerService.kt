@@ -22,6 +22,8 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlin.math.abs
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Replaces the old notification listener. It asks the Spotify Web API what is playing every few
@@ -61,7 +63,7 @@ class PlayerService : Service() {
         // yet (or may have been busy) the first time.
         followUp?.cancel()
         followUp = scope.launch {
-            delay(2_000)
+            delay(2.seconds)
             WidgetRenderer.fullUpdate(applicationContext)
         }
     }
@@ -139,13 +141,13 @@ class PlayerService : Service() {
                     wake.receive()                      // screen off: sleep until it comes on
                 } else {
                     val wait = pollOnce()
-                    withTimeoutOrNull(wait) { wake.receive() }
+                    withTimeoutOrNull(wait.milliseconds) { wake.receive() }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "poll loop error", e)
-                delay(ERROR_MS)
+                delay(ERROR_MS.milliseconds)
             }
         }
     }
@@ -192,9 +194,11 @@ class PlayerService : Service() {
         val old = NowPlayingStore.current
 
         // Cover art: only downloaded when the track changes.
-        val art = if (st.artUrl == null) null
-        else if (st.artUrl == artUrl && artBmp != null) artBmp
-        else SpotifyApi.fetchArt(st.artUrl).also { if (it != null) { artUrl = st.artUrl; artBmp = it } }
+        val art = when (st.artUrl) {
+            null -> null
+            artUrl if artBmp != null -> artBmp
+            else -> SpotifyApi.fetchArt(st.artUrl).also { if (it != null) { artUrl = st.artUrl; artBmp = it } }
+        }
 
         // Library status: only asked once per track (button presses update it directly).
         val uri = st.trackUri
@@ -252,24 +256,25 @@ class PlayerService : Service() {
     /** True if the home screen was shown since we last looked. Needs the Usage access permission. */
     private fun launcherCameToFront(): Boolean {
         val home = homePkg ?: return false
-        if (!UsageAccess.granted(this)) return false
-        return try {
-            val now = System.currentTimeMillis()
-            val events = getSystemService(UsageStatsManager::class.java).queryEvents(now - 3_000, now)
-            val e = UsageEvents.Event()
-            var found = false
-            while (events.hasNextEvent()) {
-                events.getNextEvent(e)
-                if (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED && e.packageName == home && e.timeStamp > lastHomeEvent) {
-                    lastHomeEvent = e.timeStamp
-                    found = true
-                }
+        return UsageAccess.granted(this) && homeResumedSince(home)
+    }
+
+    private fun homeResumedSince(home: String): Boolean = try {
+        val now = System.currentTimeMillis()
+        val events = getSystemService(UsageStatsManager::class.java).queryEvents(now - 3_000, now)
+        val e = UsageEvents.Event()
+        var found = false
+        while (events.hasNextEvent()) {
+            events.getNextEvent(e)
+            if (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED && e.packageName == home && e.timeStamp > lastHomeEvent) {
+                lastHomeEvent = e.timeStamp
+                found = true
             }
-            found
-        } catch (ex: Exception) {
-            Log.w(TAG, "usage query failed: ${ex.message}")
-            false
         }
+        found
+    } catch (ex: Exception) {
+        Log.w(TAG, "usage query failed: ${ex.message}")
+        false
     }
 
     private suspend fun tickLoop() {
@@ -277,7 +282,7 @@ class PlayerService : Service() {
         var n = 0
         var beat = 0
         while (true) {
-            delay(TICK_MS)
+            delay(TICK_MS.milliseconds)
             try {
                 val s = NowPlayingStore.current
                 if (beat % 4 == 3 && pm.isInteractive && launcherCameToFront()) {
@@ -312,7 +317,7 @@ class PlayerService : Service() {
         private const val CHANNEL = "widget_updates"
         private const val NOTIF_ID = 1
 
-        // How often we ask Spotify. Their rate limit is a rolling 30 second window and is not
+        // How often we ask Spotify. Their rate limit is a rolling 30-second window and is not
         // published, so don't go much lower than ~2s. Between polls the bar is extrapolated.
         private const val PLAYING_MS = 3_000L
         private const val IDLE_MS = 8_000L
@@ -320,7 +325,7 @@ class PlayerService : Service() {
 
         // How often the thumb/time are redrawn. Smaller = smoother but heavier on the launcher.
         private const val TICK_MS = 250L
-        private val REFRESH_EVERY = (30_000L / TICK_MS).toInt()
+        private const val REFRESH_EVERY = (30_000L / TICK_MS).toInt()
 
         @Volatile private var running = false
         private val wake = Channel<Unit>(Channel.CONFLATED)   // "poll now" / "screen came on"
